@@ -132,10 +132,9 @@
         var acts = actsOf(c);
         var txt = RTF.toText(c.Notes || '');
         var sy = c.Visite ? six[c.Id] : null;
-        if (sy && !shownStay[sy.key]) { shownStay[sy.key] = 1; h += stayBanner(sy); }
+        if (sy && sy.visits >= 2 && !shownStay[sy.key]) { shownStay[sy.key] = 1; h += stayBanner(sy); }
         h += '<div class="card" data-cons="' + c.Id + '"><div class="row"><b class="grow">' + fmtDT(c.Date) + '</b>' + (c.Visite ? '<span class="pill vis">Visite</span>' : '') + (c.ADistance ? '<span class="pill dist">À distance</span>' : '') + (c.Controle ? '<span class="pill ctrl">Contrôle</span>' : '') + '</div>';
         if (c.Visite && (c.Clinique || c.Chambre)) h += '<div class="muted">' + esc([c.Clinique, c.Chambre ? 'ch. ' + c.Chambre : ''].filter(Boolean).join(' · ')) + '</div>';
-        if (c.HospDebut || c.HospFin) h += '<div class="muted">Hospitalisation ' + (c.HospDebut ? 'du ' + fmtDate(c.HospDebut) : '') + (c.HospFin ? ' au ' + fmtDate(c.HospFin) : '') + '</div>';
         if (c.Motif) h += '<div><b>' + esc(c.Motif) + '</b></div>';
         if (txt) h += '<div class="notes">' + esc(txt) + '</div>';
         var tail = acts.map(function (x) { return '<span class="pill">' + x + '</span>'; }).join('');
@@ -218,19 +217,19 @@
       var items = by[pid].slice().sort(cmpDate), grp = [], key = '';
       function close() {
         if (!grp.length) return;
-        var first = grp[0], last = grp[grp.length - 1], end = null, dur = null, st = null;
-        grp.forEach(function (v) { if (v.HospFin) end = C.ymd(v.HospFin); if (v.DureeHosp > 0) dur = v.DureeHosp; if (v.HospDebut) st = C.ymd(v.HospDebut); });
-        var start = st || C.ymd(first.Date), e = end || (dur ? addD(start, dur - 1) : C.ymd(last.Date));
-        if (e < start) e = start;
-        var hasEnd = !!(end || dur);
-        var ongoing = start <= t && (hasEnd ? e >= t : dayDiff(C.ymd(last.Date), t) <= 1);
+        // Une visite = une date : debut = premiere visite, fin = derniere visite
+        var first = grp[0], last = grp[grp.length - 1];
+        var start = C.ymd(first.Date), e = C.ymd(last.Date);
+        var ongoing = start <= t && dayDiff(e, t) <= 1;
         out.push({ pid: +pid, key: pid + ':' + first.Id, ids: grp.map(function (v) { return v.Id; }), creditee: grp.every(function (v) { return !!v.Creditee; }), clinique: (first.Clinique || '').trim(), chambre: (last.Chambre || '').trim(), start: start, end: e, visits: grp.length, ongoing: ongoing, total: grp.reduce(function (s, v) { return s + fee(v); }, 0) });
         grp = [];
       }
       items.forEach(function (v) {
-        if (!v.Visite) { close(); return; }
+        if (!v.Visite) return;
         var k = (v.Clinique || '').trim().toLowerCase();
-        if (grp.length && k && k === key) grp.push(v); else { close(); grp.push(v); key = k; }
+        // Meme hospitalisation : visite au plus 1 jour apres la precedente, meme clinique
+        var suit = grp.length && dayDiff(C.ymd(grp[grp.length - 1].Date), C.ymd(v.Date)) <= 1 && (!k || !key || k === key);
+        if (suit) { grp.push(v); if (!key) key = k; } else { close(); grp.push(v); key = k; }
       });
       close();
     });
@@ -642,7 +641,7 @@
       '<div class="chk"><input type="checkbox" id="c_dist"' + (c.ADistance ? ' checked' : '') + '><label for="c_dist">Consultation à distance</label></div>' +
       '<div class="chk"><input type="checkbox" id="c_ctrl"' + (c.Controle ? ' checked' : '') + '><label for="c_ctrl">Contrôle</label></div>' +
       '<div id="visbox" style="display:' + (c.Visite ? 'block' : 'none') + '"><div class="grid2"><div><label class="f">Clinique</label><input id="c_cli" value="' + esc(c.Clinique || '') + '"></div><div><label class="f">Chambre</label><input id="c_cha" value="' + esc(c.Chambre || '') + '"></div></div>' +
-      '<div class="grid2"><div><label class="f">Hospitalisation : début</label><input id="c_hd" type="date" value="' + esc(C.ymd(c.HospDebut)) + '"></div><div><label class="f">sortie</label><input id="c_hf" type="date" value="' + esc(C.ymd(c.HospFin)) + '"></div></div></div>' +
+      '</div>' +
       '<label class="f">Motif</label><input id="c_motif" value="' + esc(c.Motif || '') + '">' +
       '<label class="f">Notes</label><textarea id="c_notes" style="min-height:34vh">' + esc(origText) + '</textarea>' +
       '<label class="f">Actes réalisés</label><div class="acts">' + act('c_ecg', 'ECG', c.ActeEcg) + act('c_echo', 'Échographie', c.ActeEchographie) + act('c_holter', 'Holter', c.ActeHolter) + act('c_bs', 'BS', c.ActeBs) + act('c_cath', 'Cathéter', c.ActeCatheter) + act('c_acthd', 'HD', c.ActeHd) + '</div>' +
@@ -657,7 +656,7 @@
       var n = Object.assign({}, c);
       if (d !== dt) n.Date = d.length === 16 ? d + ':00.0000000' + off : d;
       n.Visite = chk('c_vis'); n.ADistance = chk('c_dist'); n.Controle = chk('c_ctrl');
-      if (n.Visite) { n.Clinique = val('c_cli').trim() || null; n.Chambre = val('c_cha').trim() || null; n.HospDebut = val('c_hd') || null; n.HospFin = val('c_hf') || null; }
+      if (n.Visite) { n.Clinique = val('c_cli').trim() || null; n.Chambre = val('c_cha').trim() || null; }
       n.Motif = val('c_motif').trim() || null;
       if (txt !== origText) n.Notes = txt.trim() ? RTF.toRtf(txt) : null;
       n.ActeEcg = chk('c_ecg'); n.ActeEchographie = chk('c_echo'); n.ActeHolter = chk('c_holter'); n.ActeBs = chk('c_bs'); n.ActeCatheter = chk('c_cath'); n.ActeHd = chk('c_acthd');
