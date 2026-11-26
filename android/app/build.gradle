@@ -1,0 +1,49 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Adresse du site (fournie par GitHub Actions) : ex. https://monnom.github.io/
+def siteUrl = (System.getenv("SITE_URL") ?: "https://example.github.io/")
+def siteHost = new URL(siteUrl).host
+def ksPath = System.getenv("KEYSTORE_PATH") ?: "medicalapp.jks"
+
+android {
+    namespace 'tn.medicalapp.mobile'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'tn.medicalapp.mobile'
+        minSdk 21
+        targetSdk 34
+        versionCode((System.getenv("VERSION_CODE") ?: "1") as int)
+        versionName "1." + (System.getenv("VERSION_CODE") ?: "1")
+        manifestPlaceholders = [hostName: siteHost, launchUrl: siteUrl]
+        resValue "string", "asset_statements",
+            "[{ \\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": { \\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://" + siteHost + "\\\" } }]"
+    }
+
+    signingConfigs {
+        release {
+            storeFile file(ksPath)
+            storePassword 'medicalapp-mobile'
+            keyAlias 'medicalapp'
+            keyPassword 'medicalapp-mobile'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}
