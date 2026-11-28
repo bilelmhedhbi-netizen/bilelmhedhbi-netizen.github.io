@@ -121,21 +121,21 @@
       h += '<div style="margin-top:6px">Créatinine <b>' + money(p.Creatinine) + ' µmol/L</b> <span class="muted">(' + money(Math.round(p.Creatinine / 8.84 * 10) / 10) + ' mg/L)</span>' + (d != null ? ' · DFG <b>' + Math.round(d) + '</b> <span class="pill">' + C.stage(d) + '</span>' : '') + '</div>';
     }
     if (p.Antecedents) h += '<div style="margin-top:8px;white-space:pre-wrap"><span class="muted">Antécédents</span><br>' + esc(p.Antecedents) + '</div>';
-    h += '</div><div class="grid2" style="margin-bottom:10px"><button class="btn pri" data-act="newcons">+ Consultation</button><button class="btn pri" data-act="newvis">+ Visite</button><button class="btn" data-act="neword">+ Ordonnance</button><button class="btn" data-act="newdoc">+ Document</button></div>';
-    var cons = S.model.Consultations.filter(function (c) { return c.PatientId === p.Id; }).sort(function (x, y) { return x.Date < y.Date ? 1 : -1; });
+    h += '</div><div class="grid2" style="margin-bottom:10px"><button class="btn pri" data-act="newcons">+ Consultation</button><button class="btn pri" data-act="newvis">+ Visite</button><button class="btn" data-act="neword">+ Ordonnance</button><button class="btn" data-act="newecho">+ Échographie</button><button class="btn" data-act="newdoc">+ Lettre</button><button class="btn" data-act="newprof">+ Profil tensionnel</button></div>';
+    var cons = S.model.Consultations.filter(function (c) { return c.PatientId === p.Id; }).sort(function (x, y) { return (x.Date < y.Date ? 1 : -1) * (S.consAsc ? -1 : 1); });
     var docs = S.model.Documents.filter(function (c) { return c.PatientId === p.Id; }).sort(function (x, y) { return x.Date < y.Date ? 1 : -1; });
     h += '<div class="seg"><button data-tab="cons" class="' + (S.tab === 'cons' ? 'on' : '') + '">Consultations (' + cons.length + ')</button><button data-tab="docs" class="' + (S.tab === 'docs' ? 'on' : '') + '">Documents (' + docs.length + ')</button></div>';
     if (S.tab === 'cons') {
       if (!cons.length) h += '<div class="empty">Aucune consultation.</div>';
       var six = stayIndex(), shownStay = {};
+      if (cons.length > 1) h += '<div style="text-align:right;margin:-4px 0 6px"><button class="btn sm" data-csort="1">' + (S.consAsc ? '↑ Plus ancien d\'abord' : '↓ Plus récent d\'abord') + '</button></div>';
       cons.forEach(function (c) {
         var acts = actsOf(c);
         var txt = RTF.toText(c.Notes || '');
         var sy = c.Visite ? six[c.Id] : null;
-        if (sy && sy.visits >= 2 && !shownStay[sy.key]) { shownStay[sy.key] = 1; h += stayBanner(sy); }
+        if (sy && !shownStay[sy.key]) { shownStay[sy.key] = 1; h += stayBanner(sy); }
         h += '<div class="card" data-cons="' + c.Id + '"><div class="row"><b class="grow">' + fmtDT(c.Date) + '</b>' + (c.Visite ? '<span class="pill vis">Visite</span>' : '') + (c.ADistance ? '<span class="pill dist">À distance</span>' : '') + (c.Controle ? '<span class="pill ctrl">Contrôle</span>' : '') + '</div>';
         if (c.Visite && (c.Clinique || c.Chambre)) h += '<div class="muted">' + esc([c.Clinique, c.Chambre ? 'ch. ' + c.Chambre : ''].filter(Boolean).join(' · ')) + '</div>';
-        if (c.Motif) h += '<div><b>' + esc(c.Motif) + '</b></div>';
         if (txt) h += '<div class="notes">' + esc(txt) + '</div>';
         var tail = acts.map(function (x) { return '<span class="pill">' + x + '</span>'; }).join('');
         var hon = []; if (c.HonorairesEspeces) hon.push('Esp. ' + money(c.HonorairesEspeces)); if (c.HonorairesRemboursement) hon.push('Remb. ' + money(c.HonorairesRemboursement));
@@ -248,7 +248,7 @@
   function visitRow(c) {
     var f = fee(c);
     return '<div class="card vrow" data-cons="' + c.Id + '"><div class="row"><div class="tm">' + hhmm(c.Date) + '</div><div class="grow"><b>' + esc(pname(c.PatientId)) + '</b>' +
-      (lieu(c) ? '<div class="muted">' + esc(lieu(c)) + '</div>' : '') + (c.Motif ? '<div class="muted">' + esc(c.Motif) + '</div>' : '') + '</div>' +
+      (lieu(c) ? '<div class="muted">' + esc(lieu(c)) + '</div>' : '') + '</div>' +
       (f > 0 ? '<b class="amt">' + dt(f) + '</b>' : '') + '</div></div>';
   }
   function stayCard(s) {
@@ -262,7 +262,7 @@
   // Bandeau d'hospitalisation dans le dossier patient (au-dessus de la visite la plus recente du sejour)
   function stayBanner(s) {
     return '<div class="staybn"><div class="row"><b class="grow">Hospitalisation' + (s.clinique ? ' · ' + esc(s.clinique) : '') + '</b>' + credBtn(s) + '</div>' +
-      '<div class="muted">du ' + fmtDate(s.start) + ' au ' + fmtDate(s.end) + ' · ' + plural(s.visits, 'visite', 'visites') + (s.visits >= 2 && s.total > 0 ? ' · <b>Honoraires : ' + dt(s.total) + '</b>' : '') + '</div></div>';
+      '<div class="muted">' + (s.start === s.end ? 'le ' + fmtDate(s.start) : 'du ' + fmtDate(s.start) + ' au ' + fmtDate(s.end)) + ' · ' + plural(s.visits, 'visite', 'visites') + (s.visits >= 2 && s.total > 0 ? ' · <b>Honoraires : ' + dt(s.total) + '</b>' : '') + '</div></div>';
   }
   function viewVisites() {
     var v = S.vm, h = '<div class="seg">' + ['Visites', 'Hospitalisations', 'Calendrier'].map(function (n, i) { return '<button data-vmode="' + i + '" class="' + (v.mode === i ? 'on' : '') + '">' + n + '</button>'; }).join('') + '</div>';
@@ -449,11 +449,11 @@
       if (d !== curDay) { curDay = d; var dayRows = rows.filter(function (x) { return C.ymd(x.Date) === d; }); h += '<div class="grp">' + esc(dayLabel(d)) + ' · ' + plural(dayRows.length, 'acte', 'actes') + ' · ' + dt(dayRows.reduce(function (t, x) { return t + fee(x); }, 0)) + '</div>'; }
       var f = fee(c), e = c.HonorairesEspeces || 0, rb = c.HonorairesRemboursement || 0;
       var acts = actsOf(c), sy = c.Visite ? six[c.Id] : null;
-      var sub = []; if (c.Visite) sub.push(lieu(c) ? 'Visite · ' + lieu(c) : 'Visite'); else if (c.Motif) sub.push(c.Motif); if (c.ADistance) sub.push('À distance'); if (c.Controle) sub.push('Contrôle'); if (acts.length) sub.push(acts.join(', '));
+      var sub = []; if (c.Visite) sub.push(lieu(c) ? 'Visite · ' + lieu(c) : 'Visite'); if (c.ADistance) sub.push('À distance'); if (c.Controle) sub.push('Contrôle'); if (acts.length) sub.push(acts.join(', '));
       h += '<div class="card vrow ' + (c.Visite ? 'kv' : 'kc') + '" data-cons="' + c.Id + '"><div class="row"><div class="tm">' + hhmm(c.Date) + '</div><div class="grow"><b>' + esc(pname(c.PatientId)) + '</b>' + (sub.length ? '<div class="muted">' + esc(sub.join(' · ')) + '</div>' : '') +
         (sy && stayRows[sy.key] >= 2 ? '<div class="stayt">Hospitalisation : ' + dt(sy.total) + ' · ' + plural(sy.visits, 'visite', 'visites') + '</div>' : '') + '</div>' +
         (f > 0 ? '<div class="amt"><b>' + dt(f) + '</b><div class="muted" style="font-size:12px">' + (e ? 'Esp. ' + money(e) : '') + (e && rb ? ' · ' : '') + (rb ? 'Remb. ' + money(rb) : '') + '</div>' +
-          (c.Visite ? (c.Creditee ? '<div class="muted" style="font-size:12px">Soldée</div>' : '<div class="unpaid" style="font-size:12px">Non soldée</div>') : '') + '</div>' : '<b class="amt" style="color:var(--danger)">Sans montant</b>') + '</div></div>';
+          (c.Visite ? '<div class="' + (c.Creditee ? 'muted' : 'unpaid') + '" style="font-size:12px;text-decoration:underline dotted" data-cred="' + (sy ? sy.ids.join(',') : c.Id) + '">' + (c.Creditee ? 'Soldée' : 'Non soldée') + '</div>' : '') + '</div>' : '<b class="amt" style="color:var(--danger)">Sans montant</b>') + '</div></div>';
       shown++;
     }
     if (shown < rows.length) h += '<div style="text-align:center;margin-top:8px"><button class="btn" data-hmore="1">Afficher plus (' + (rows.length - shown) + ' restants)</button></div>';
@@ -642,7 +642,6 @@
       '<div class="chk"><input type="checkbox" id="c_ctrl"' + (c.Controle ? ' checked' : '') + '><label for="c_ctrl">Contrôle</label></div>' +
       '<div id="visbox" style="display:' + (c.Visite ? 'block' : 'none') + '"><div class="grid2"><div><label class="f">Clinique</label><input id="c_cli" value="' + esc(c.Clinique || '') + '"></div><div><label class="f">Chambre</label><input id="c_cha" value="' + esc(c.Chambre || '') + '"></div></div>' +
       '</div>' +
-      '<label class="f">Motif</label><input id="c_motif" value="' + esc(c.Motif || '') + '">' +
       '<label class="f">Notes</label><textarea id="c_notes" style="min-height:34vh">' + esc(origText) + '</textarea>' +
       '<label class="f">Actes réalisés</label><div class="acts">' + act('c_ecg', 'ECG', c.ActeEcg) + act('c_echo', 'Échographie', c.ActeEchographie) + act('c_holter', 'Holter', c.ActeHolter) + act('c_bs', 'BS', c.ActeBs) + act('c_cath', 'Cathéter', c.ActeCatheter) + act('c_acthd', 'HD', c.ActeHd) + '</div>' +
       '<div class="grid2"><div><label class="f">Espèces</label><input id="c_esp" inputmode="decimal" value="' + (c.HonorairesEspeces != null ? esc(String(c.HonorairesEspeces).replace('.', ',')) : '') + '"></div><div><label class="f">Remboursement</label><input id="c_remb" inputmode="decimal" value="' + (c.HonorairesRemboursement != null ? esc(String(c.HonorairesRemboursement).replace('.', ',')) : '') + '"></div></div>' +
@@ -652,12 +651,11 @@
     function commit() {
       var txt = val('c_notes'), d = val('c_date');
       if (!d) return false;
-      if (isNew && !txt.trim() && !val('c_motif').trim() && !num(val('c_esp')) && !num(val('c_remb')) && !chk('c_ecg') && !chk('c_echo') && !chk('c_holter') && !chk('c_bs') && !chk('c_cath') && !chk('c_acthd') && !chk('c_ctrl') && !(chk('c_vis') && val('c_cli').trim())) return false;
+      if (isNew && !txt.trim() && !num(val('c_esp')) && !num(val('c_remb')) && !chk('c_ecg') && !chk('c_echo') && !chk('c_holter') && !chk('c_bs') && !chk('c_cath') && !chk('c_acthd') && !chk('c_ctrl') && !(chk('c_vis') && val('c_cli').trim())) return false;
       var n = Object.assign({}, c);
       if (d !== dt) n.Date = d.length === 16 ? d + ':00.0000000' + off : d;
       n.Visite = chk('c_vis'); n.ADistance = chk('c_dist'); n.Controle = chk('c_ctrl');
       if (n.Visite) { n.Clinique = val('c_cli').trim() || null; n.Chambre = val('c_cha').trim() || null; }
-      n.Motif = val('c_motif').trim() || null;
       if (txt !== origText) n.Notes = txt.trim() ? RTF.toRtf(txt) : null;
       n.ActeEcg = chk('c_ecg'); n.ActeEchographie = chk('c_echo'); n.ActeHolter = chk('c_holter'); n.ActeBs = chk('c_bs'); n.ActeCatheter = chk('c_cath'); n.ActeHd = chk('c_acthd');
       n.HonorairesEspeces = num(val('c_esp')); n.HonorairesRemboursement = num(val('c_remb'));
@@ -676,7 +674,7 @@
 
   function editDoc(d, pid, type) {
     var isNew = !d;
-    d = d || { PatientId: pid, Type: type || 0, Titre: C.DOC_TYPES[type || 0], Contenu: '', Date: C.localIso() };
+    d = d || { PatientId: pid, Type: type || 0, Titre: type === 2 ? "Compte rendu d'échographie" : C.DOC_TYPES[type || 0], Contenu: type === 5 ? C.PROFIL_TEXTE : '', Date: C.localIso() };
     function defText(t) { return t === 5 ? C.PROFIL_TEXTE : ''; }
     var orig = RTF.toText(d.Contenu || ''), wasRtf = RTF.isRtf(d.Contenu) || isNew;
     var opts = C.DOC_TYPES.map(function (t, i) { return '<option value="' + i + '"' + (d.Type === i ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('');
@@ -711,7 +709,7 @@
 
   // ------------------------------------------------------------------ evenements
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-docm],[data-open],[data-act],[data-tab],[data-cons],[data-doc],[data-honor],[data-go],[data-cons-open],[data-pu],[data-pn],[data-pt],[data-vmode],[data-vsort],[data-vday],[data-bar],[data-htype],[data-hempty],[data-hmore],[data-nvp],[data-cred],[data-hunpaid],[data-hmon]');
+    var t = e.target.closest('[data-docm],[data-open],[data-act],[data-tab],[data-cons],[data-doc],[data-honor],[data-go],[data-cons-open],[data-pu],[data-pn],[data-pt],[data-vmode],[data-vsort],[data-vday],[data-bar],[data-htype],[data-hempty],[data-hmore],[data-nvp],[data-cred],[data-hunpaid],[data-hmon],[data-csort]');
     if (!t || e.target.closest('a')) return;
     var d = t.dataset;
     if (d.open) return go('patient', +d.open);
@@ -727,6 +725,7 @@
     if (d.hempty) { S.hm.empty = !S.hm.empty; S.hm.shown = 100; return render(); }
     if (d.hmore) { S.hm.shown += 100; return render(); }
     if (d.hunpaid) { S.hm.unpaid = d.hunpaid === 'on' ? true : !S.hm.unpaid; if (S.hm.unpaid) { S.hm.type = 2; S.hm.empty = false; } S.hm.shown = 100; return render(); }
+    if (d.csort) { S.consAsc = !S.consAsc; return render(); }
     if (d.hmon) { S.hm.monday = !S.hm.monday; S.hm.shown = 100; S.hm.tip = null; return render(); }
     if (d.cred) {
       var ids = d.cred.split(',').map(Number), vs = S.model.Consultations.filter(function (x) { return ids.indexOf(x.Id) >= 0; });
@@ -752,6 +751,8 @@
     else if (a === 'nvcreate') createVisitPatient();
     else if (a === 'neword') editDoc(null, S.pid, 0);
     else if (a === 'newdoc') editDoc(null, S.pid, 1);
+    else if (a === 'newecho') editDoc(null, S.pid, 2);
+    else if (a === 'newprof') editDoc(null, S.pid, 5);
     else if (a === 'sync') { cfg.clientId = ($('#clientId') || {}).value ? $('#clientId').value.trim() : cfg.clientId; saveCfg(); sync(true); }
     else if (a === 'saveclient') { cfg.clientId = val('clientId').trim(); saveCfg(); toast('Identifiant enregistré'); }
     else if (a === 'wipe') { if (confirm('Effacer toutes les données de ce téléphone ?\nLes modifications non synchronisées seront perdues.')) { S.model = C.newModel(); cfg.lastMerged = null; cfg.dirty = false; cfg.lastFile = null; saveCfg(); persistNow(); render(); toast('Données effacées'); } }
