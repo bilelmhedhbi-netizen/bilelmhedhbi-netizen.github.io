@@ -23,7 +23,8 @@
   var DOC_TYPES = ['Ordonnance', 'Lettre', 'Échographie', "Lettre d'hospitalisation", 'Bilan', 'Profil tensionnel'];
   var PROFIL_TEXTE = '2 mesures matin et soir pendant 7 jours';
   // Colonnes ajoutees sur le PC (acte HD, controle, hospitalisation creditee) : ajoutees au schema si la base ne les a pas encore
-  var PC_COLS = { Consultations: [['ActeHd', 'INTEGER DEFAULT 0'], ['Controle', 'INTEGER DEFAULT 0'], ['Creditee', 'INTEGER DEFAULT 0']] };
+  var PC_COLS = { Consultations: [['ActeHd', 'INTEGER DEFAULT 0'], ['Controle', 'INTEGER DEFAULT 0'], ['Creditee', 'INTEGER DEFAULT 0']],
+    Documents: [['CachetCode', 'TEXT'], ['CachetHash', 'TEXT'], ['CachetAt', 'TEXT']] };
   function ensureCols(model) {
     Object.keys(PC_COLS).forEach(function (t) {
       model.extra = model.extra || {}; model.extra[t] = model.extra[t] || [];

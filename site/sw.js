@@ -1,4 +1,4 @@
-var CACHE = 'medicalapp-mobile-v12';
+var CACHE = 'medicalapp-mobile-v13';
 var FILES = ['./', 'index.html', 'app.js', 'core.js', 'sqlite.js', 'rtf.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES.map(function (f) { return new Request(f, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) {

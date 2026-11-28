@@ -503,8 +503,74 @@
     var f = docFields(), b = $('#g_body'); if (b) b.value = docState.m.body(f);
   }
 
+  // ---- Cachet (meme format que le PC : code XXXXX-XXXXX unique, empreinte SHA-256 du titre + contenu)
+  var CACHET_ALPHA = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+  function cachetLines() { return [cfg.cach1, cfg.cach2, cfg.cach3].map(function (x) { return (x || '').trim(); }).filter(function (x) { return x; }); }
+  function newCachetCode() {
+    var used = {}; S.model.Documents.forEach(function (d) { if (d.CachetCode) used[d.CachetCode] = 1; });
+    for (var k = 0; k < 100; k++) {
+      var out = '', buf = new Uint8Array(1);
+      while (out.length < 11) { crypto.getRandomValues(buf); if (buf[0] >= 248) continue; if (out.length === 5) out += '-'; out += CACHET_ALPHA[buf[0] % 31]; }
+      if (!used[out]) return out;
+    }
+    throw new Error('Impossible de générer un code unique');
+  }
+  function cachetHash(titre, contenu) {
+    var norm = ((titre || '').trim() + '\n' + (contenu || '').trim()).replace(/\r\n/g, '\n');
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(norm)).then(function (b) {
+      return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('').toUpperCase();
+    });
+  }
+  function cachetFrag(s) { return String(s || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); }
+  function stampHtml(code) {
+    var ls = cachetLines(), h = '';
+    ls.forEach(function (l, i) { h += '<div style="font:' + (i === 0 ? 'bold 11.5pt' : '9.5pt') + ' \'Segoe UI\',Arial,sans-serif;margin-top:' + (i ? '1.5pt' : '0') + '">' + esc(l) + '</div>'; });
+    h += '<div style="font:9pt Consolas,\'Courier New\',monospace;letter-spacing:.04em;' + (ls.length ? 'border-top:.5pt solid #1F3A93;margin-top:4pt;padding-top:3pt' : '') + '">' + esc(code) + '</div>';
+    return '<div class="stamp" style="display:inline-block;color:#1F3A93;text-align:center;min-width:32mm;max-width:70mm">' +
+      '<div style="border:1.3pt solid #1F3A93;padding:2pt"><div style="border:.5pt solid #1F3A93;padding:5pt 9pt">' + h + '</div></div>' +
+      '<div style="font:italic 7pt \'Segoe UI\',Arial,sans-serif;margin-top:2pt">(signature électronique unique)</div></div>';
+  }
+  function printHtml(html) {
+    window.__lastDocHtml = html;
+    var old = $('#printfrm'); if (old) old.remove();
+    var ifr = document.createElement('iframe'); ifr.id = 'printfrm'; ifr.setAttribute('aria-hidden', 'true');
+    ifr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0';
+    ifr.onload = function () { setTimeout(function () { try { ifr.contentWindow.focus(); ifr.contentWindow.print(); } catch (e) { toast('Impression impossible sur ce navigateur'); } }, 350); };
+    ifr.srcdoc = html; document.body.appendChild(ifr);
+  }
+  // Recherche d'un code (partielle, 3 caracteres minimum) : documents du telephone (synchronises avec le PC)
+  function cachetSearch(q) {
+    var f = cachetFrag(q), box = $('#cach_res'); if (!box) return;
+    if (f.length < 3) { box.innerHTML = '<div class="muted">Saisis au moins 3 caractères du code.</div>'; return; }
+    var hits = S.model.Documents.filter(function (d) { return d.CachetCode && cachetFrag(d.CachetCode).indexOf(f) >= 0; })
+      .sort(function (a, b) { return String(b.CachetAt || '') < String(a.CachetAt || '') ? -1 : 1; }).slice(0, 50);
+    if (!hits.length) { box.innerHTML = '<div class="muted">Aucun document avec ce code.</div>'; return; }
+    box.innerHTML = hits.map(function (d) {
+      var who = d.PatientId > 0 ? pname(d.PatientId) : (d.PatientNom || '?');
+      return '<div class="card" data-cdoc="' + d.Id + '"><div class="row"><b class="grow" style="font-family:monospace">' + esc(d.CachetCode) + '</b><span class="muted" id="cst_' + d.Id + '"></span></div>' +
+        '<div>' + esc(who) + ' · ' + esc(d.Titre || '') + '</div><div class="muted">Document du ' + fmtDate(C.ymd(d.Date)) + (d.CachetAt ? ' · cacheté le ' + fmtDate(C.ymd(d.CachetAt)) : '') + '</div></div>';
+    }).join('');
+    hits.forEach(function (d) {
+      cachetHash(d.Titre, d.Contenu).then(function (hx) {
+        var el = $('#cst_' + d.Id); if (!el) return;
+        var ok = d.CachetHash && d.CachetHash === hx;
+        el.textContent = ok ? '✓ Inchangé' : '⚠ Modifié depuis le cachet'; el.style.color = ok ? '#2e8b57' : '#b8741f';
+      });
+    });
+  }
+  function cachetCard() {
+    var sample = cachetLines().length ? stampHtml('XXXXX-XXXXX') : '<div class="muted">Remplis au moins le nom.</div>';
+    return '<div class="card"><b>Cachet</b><div class="muted">Imprimé à la demande sous les documents, avec un code unique par document. Ces lignes restent sur ce téléphone.</div>' +
+      '<label class="f">Ligne 1 (nom)</label><input id="ps_cach1" value="' + esc(cfg.cach1 || '') + '" placeholder="Dr Prénom NOM">' +
+      '<label class="f">Ligne 2 (spécialité)</label><input id="ps_cach2" value="' + esc(cfg.cach2 || '') + '">' +
+      '<label class="f">Ligne 3 (localisation)</label><input id="ps_cach3" value="' + esc(cfg.cach3 || '') + '">' +
+      '<div id="cach_prev" style="margin:10px 0;text-align:center;background:#fff;padding:8px;border-radius:8px">' + sample + '</div>' +
+      '<label class="f">Vérifier un code (même partiel)</label><input id="cach_q" placeholder="ex. 7K3P" autocapitalize="characters" autocomplete="off">' +
+      '<div id="cach_res" style="margin-top:8px"></div></div>';
+  }
+
   function esch(s) { return esc(s).replace(/\n/g, '<br>'); }
-  function docHtml(m, f, body) {
+  function docHtml(m, f, body, stamp) {
     var a5 = (cfg.paper || 'A4') === 'A5', W = a5 ? '148mm' : '210mm', Hh = a5 ? '210mm' : '297mm';
     var head = IMG.hdr ? '<div class="hd"><img src="' + IMG.hdr + '"></div>' : (cfg.cabNom || cfg.cabAdr || cfg.cabTel) ? '<div class="hd txt"><b>' + esc(cfg.cabNom || '') + '</b><br>' + esc(cfg.cabAdr || '') + (cfg.cabTel ? '<br>Tél. : ' + esc(cfg.cabTel) : '') + '</div>' : '';
     var foot = IMG.ftr ? '<div class="ft"><img src="' + IMG.ftr + '"></div>' : '';
@@ -514,19 +580,14 @@
       '.pg{width:' + W + ';min-height:' + Hh + ';position:relative;box-sizing:border-box;font:12pt/1.5 "Times New Roman",Times,serif}.hd img,.ft img{width:100%;display:block}.hd.txt{padding:10mm 16mm 0;text-align:center;font-size:12pt}' +
       '.ft{position:fixed;left:0;right:0;bottom:0;width:' + W + '}.ct{padding:8mm 16mm}.ttl{text-align:center;font-weight:bold;font-size:15pt;letter-spacing:.05em;margin:6mm 0 5mm;text-decoration:underline}' +
       '.meta{display:flex;justify-content:space-between;margin-bottom:8mm;font-size:11.5pt}.bd{white-space:pre-wrap;font-size:' + (m.id === 'ord' ? '13pt' : '12pt') + ';' + (m.id === 'ord' ? 'line-height:1.9' : '') + '}.sig{margin-top:14mm;text-align:right;padding-right:6mm;font-weight:bold}</style></head><body><div class="pg">' + head +
-      '<div class="ct">' + (m.title ? '<div class="ttl">' + esc(m.title) + '</div>' : '') + meta + '<div class="bd">' + esc(body) + '</div>' + sign + '</div>' + foot + '</div>' +
+      '<div class="ct">' + (m.title ? '<div class="ttl">' + esc(m.title) + '</div>' : '') + meta + '<div class="bd">' + esc(body) + '</div>' + (stamp ? '<div style="text-align:right;margin-top:10mm;page-break-inside:avoid">' + stamp + '</div>' : sign) + '</div>' + foot + '</div>' +
       '<script>window.onload=function(){var f=document.querySelector(".ft"),c=document.querySelector(".ct");if(f&&c)c.style.paddingBottom=(f.offsetHeight+16)+"px";};<\/script></body></html>';
   }
   function doPrint() {
     if (!docState) return;
     var f = docFields(), body = val('g_body');
     if (!body.trim()) { toast('Le document est vide'); return; }
-    var html = docHtml(docState.m, f, body); window.__lastDocHtml = html;
-    var old = $('#printfrm'); if (old) old.remove();
-    var ifr = document.createElement('iframe'); ifr.id = 'printfrm'; ifr.setAttribute('aria-hidden', 'true');
-    ifr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0';
-    ifr.onload = function () { setTimeout(function () { try { ifr.contentWindow.focus(); ifr.contentWindow.print(); } catch (e) { toast('Impression impossible sur ce navigateur'); } }, 350); };
-    ifr.srcdoc = html; document.body.appendChild(ifr);
+    printHtml(docHtml(docState.m, f, body));
   }
 
   // Reglages d'impression (stockes sur le telephone, non synchronises)
@@ -561,7 +622,7 @@
     return '<div class="card"><b>Google Drive</b><div class="muted" style="margin:4px 0 8px">' + esc(st) + (cfg.lastMsg ? '<br>' + esc(cfg.lastMsg) : '') + '</div>' +
       '<label class="f">Identifiant client OAuth (type « Application Web »)</label><input id="clientId" placeholder="xxxxxxxx.apps.googleusercontent.com" value="' + esc(cfg.clientId || '') + '" autocapitalize="off" autocomplete="off" spellcheck="false">' +
       '<div class="grid2" style="margin-top:10px"><button class="btn pri" data-act="sync">Synchroniser</button><button class="btn" data-act="saveclient">Enregistrer l\'identifiant</button></div></div>' +
-      printCard() + '<div class="card"><b>Données sur ce téléphone</b><div class="muted">' + m.Patients.length + ' patients · ' + m.Consultations.length + ' consultations · ' + m.Documents.length + ' documents</div>' +
+      printCard() + cachetCard() + '<div class="card"><b>Données sur ce téléphone</b><div class="muted">' + m.Patients.length + ' patients · ' + m.Consultations.length + ' consultations · ' + m.Documents.length + ' documents</div>' +
       '<div style="margin-top:10px"><button class="btn dng" data-act="wipe">Effacer les données de ce téléphone</button></div><div class="muted" style="margin-top:4px">Le PC et Google Drive ne sont pas touchés ; une nouvelle synchronisation recharge tout.</div></div>';
   }
 
@@ -676,12 +737,13 @@
     var isNew = !d;
     d = d || { PatientId: pid, Type: type || 0, Titre: type === 2 ? "Compte rendu d'échographie" : C.DOC_TYPES[type || 0], Contenu: type === 5 ? C.PROFIL_TEXTE : '', Date: C.localIso() };
     function defText(t) { return t === 5 ? C.PROFIL_TEXTE : ''; }
-    var orig = RTF.toText(d.Contenu || ''), wasRtf = RTF.isRtf(d.Contenu) || isNew;
+    var orig = RTF.toText(d.Contenu || ''), wasRtf = RTF.isRtf(d.Contenu);   // documents en texte simple, comme sur le PC
     var opts = C.DOC_TYPES.map(function (t, i) { return '<option value="' + i + '"' + (d.Type === i ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('');
-    var h = '<h2>' + (isNew ? 'Nouveau document' : 'Document') + '</h2><label class="f">Type</label><select id="d_type">' + opts + '</select>' +
+    var h = '<h2>' + (isNew ? 'Nouveau document' : 'Document') + (d.CachetCode ? '<span id="d_code" style="float:right;font:600 15px monospace;color:#1F3A93" title="Code du cachet de ce document">' + esc(d.CachetCode) + '</span>' : '') + '</h2><label class="f">Type</label><select id="d_type">' + opts + '</select>' +
       '<label class="f">Titre</label><input id="d_titre" value="' + esc(d.Titre || '') + '"><label class="f">Date</label><input id="d_date" type="date" value="' + esc(C.ymd(d.Date)) + '">' +
       '<label class="f">Contenu</label><textarea id="d_txt" style="min-height:40vh">' + esc(orig) + '</textarea>' +
-      '<div class="grid2" style="margin-top:14px"><button class="btn" id="b_cancel">Annuler</button><button class="btn pri" id="b_save">Enregistrer</button></div>' +
+      '<div class="row" style="margin-top:12px"><div class="chk grow"><input type="checkbox" id="d_stamp"' + (d.CachetCode ? ' checked' : '') + '><label for="d_stamp">Apposer le cachet</label></div><button class="btn" id="b_print">Imprimer / PDF</button></div>' +
+      '<div class="grid2" style="margin-top:10px"><button class="btn" id="b_cancel">Annuler</button><button class="btn pri" id="b_save">Enregistrer</button></div>' +
       (isNew ? '' : '<div style="margin-top:8px;text-align:center"><button class="btn dng sm" id="b_del">Supprimer ce document</button></div>');
     var lastType = d.Type;
     function commit() {
@@ -705,11 +767,30 @@
     $('#b_cancel').onclick = function () { closeSheet(true); };
     $('#b_save').onclick = function () { closeSheet(false); };
     if ($('#b_del')) $('#b_del').onclick = function () { if (!confirm('Supprimer ce document ?')) return; C.remove(S.model, 'Documents', d); persist(); closeSheet(true); toast('Supprimé'); };
+    // Impression / PDF : le document est enregistre ; avec le cachet, un code unique lui est attribue (1 document = 1 code)
+    $('#b_print').onclick = function () {
+      if (!val('d_txt').trim()) { toast('Le document est vide'); return; }
+      var stamp = $('#d_stamp').checked;
+      if (stamp && !cachetLines().length) { toast('Remplis d\'abord le cachet dans Réglages'); return; }
+      if (commit()) { isNew = false; orig = val('d_txt'); }
+      var body = RTF.toText(d.Contenu || ''), who = d.PatientId > 0 ? pname(d.PatientId) : (d.PatientNom || '');
+      var m = { id: d.Type === 0 ? 'ord' : 'libre', name: d.Titre || 'Document', title: d.Titre || '' }, f = { nom: who, date: C.ymd(d.Date) };
+      if (!stamp) { printHtml(docHtml(m, f, body)); return; }
+      cachetHash(d.Titre, d.Contenu).then(function (hx) {
+        if (!d.CachetCode) d.CachetCode = newCachetCode();
+        d.CachetHash = hx; d.CachetAt = C.localIso();
+        C.save(S.model, 'Documents', d); persist();
+        var hd = $('#d_code');
+        if (!hd) { var h2 = $('.sheet h2') || document.querySelector('h2'); if (h2) h2.insertAdjacentHTML('beforeend', '<span id="d_code" style="float:right;font:600 15px monospace;color:#1F3A93">' + esc(d.CachetCode) + '</span>'); }
+        printHtml(docHtml(m, f, body, stampHtml(d.CachetCode)));
+        toast('Cachet : ' + d.CachetCode);
+      }).catch(function (e) { toast('Cachet impossible : ' + e.message); });
+    };
   }
 
   // ------------------------------------------------------------------ evenements
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-docm],[data-open],[data-act],[data-tab],[data-cons],[data-doc],[data-honor],[data-go],[data-cons-open],[data-pu],[data-pn],[data-pt],[data-vmode],[data-vsort],[data-vday],[data-bar],[data-htype],[data-hempty],[data-hmore],[data-nvp],[data-cred],[data-hunpaid],[data-hmon],[data-csort]');
+    var t = e.target.closest('[data-docm],[data-open],[data-act],[data-tab],[data-cons],[data-doc],[data-honor],[data-go],[data-cons-open],[data-pu],[data-pn],[data-pt],[data-vmode],[data-vsort],[data-vday],[data-bar],[data-htype],[data-hempty],[data-hmore],[data-nvp],[data-cred],[data-hunpaid],[data-hmon],[data-csort],[data-cdoc]');
     if (!t || e.target.closest('a')) return;
     var d = t.dataset;
     if (d.open) return go('patient', +d.open);
@@ -725,6 +806,7 @@
     if (d.hempty) { S.hm.empty = !S.hm.empty; S.hm.shown = 100; return render(); }
     if (d.hmore) { S.hm.shown += 100; return render(); }
     if (d.hunpaid) { S.hm.unpaid = d.hunpaid === 'on' ? true : !S.hm.unpaid; if (S.hm.unpaid) { S.hm.type = 2; S.hm.empty = false; } S.hm.shown = 100; return render(); }
+    if (d.cdoc) { var cd = S.model.Documents.filter(function (x) { return x.Id === +d.cdoc; })[0]; if (cd) editDoc(cd, cd.PatientId); return; }
     if (d.csort) { S.consAsc = !S.consAsc; return render(); }
     if (d.hmon) { S.hm.monday = !S.hm.monday; S.hm.shown = 100; S.hm.tip = null; return render(); }
     if (d.cred) {
@@ -759,6 +841,8 @@
   });
   document.addEventListener('input', function (e) {
     if (e.target.id === 'nv_q') { fillNv(); return; }
+    if (e.target.id === 'cach_q') { cachetSearch(e.target.value); return; }
+    if (/^ps_cach[123]$/.test(e.target.id)) { cfg[e.target.id.slice(3)] = e.target.value.trim(); saveCfg(); var pv = $('#cach_prev'); if (pv) pv.innerHTML = cachetLines().length ? stampHtml('XXXXX-XXXXX') : '<div class="muted">Remplis au moins le nom.</div>'; return; }
     if (e.target.id === 'g_body' && docState) { docState.touched = true; return; }
     if (/^g_(nom|date|jours|debut)$/.test(e.target.id)) { refreshBody(); return; }
     if (e.target.id === 'hq') { S.hm.q = e.target.value; S.hm.shown = 100; var hp = e.target.selectionStart; render(); var hq = $('#hq'); hq.focus(); try { hq.setSelectionRange(hp, hp); } catch (x) { } return; }
