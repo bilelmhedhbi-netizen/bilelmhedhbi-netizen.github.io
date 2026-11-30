@@ -121,7 +121,7 @@
       h += '<div style="margin-top:6px">Créatinine <b>' + money(p.Creatinine) + ' µmol/L</b> <span class="muted">(' + money(Math.round(p.Creatinine / 8.84 * 10) / 10) + ' mg/L)</span>' + (d != null ? ' · DFG <b>' + Math.round(d) + '</b> <span class="pill">' + C.stage(d) + '</span>' : '') + '</div>';
     }
     if (p.Antecedents) h += '<div style="margin-top:8px;white-space:pre-wrap"><span class="muted">Antécédents</span><br>' + esc(p.Antecedents) + '</div>';
-    h += '</div><div class="grid2" style="margin-bottom:10px"><button class="btn pri" data-act="newcons">+ Consultation</button><button class="btn pri" data-act="newvis">+ Visite</button><button class="btn" data-act="neword">+ Ordonnance</button><button class="btn" data-act="newecho">+ Échographie</button><button class="btn" data-act="newdoc">+ Lettre</button><button class="btn" data-act="newprof">+ Profil tensionnel</button></div>';
+    h += '</div><div class="grid2"><button class="btn pri" data-act="newcons">+ Consultation</button><button class="btn vis" data-act="newvis">+ Visite</button></div><div class="docgrid"><div><small>PRESCRIPTIONS</small><button class="btn" data-act="neword">+ Ordonnance</button><button class="btn" data-act="newbilan">+ Bilan</button></div><div><small>EXAMENS</small><button class="btn" data-act="newecho">+ Échographie</button><button class="btn" data-act="newprof">+ Profil tensionnel</button></div><div><small>COURRIERS</small><button class="btn" data-act="newdoc">+ Lettre</button><button class="btn" data-act="newhosp">+ Lettre d\'hospit.</button></div></div>';
     var cons = S.model.Consultations.filter(function (c) { return c.PatientId === p.Id; }).sort(function (x, y) { return (x.Date < y.Date ? 1 : -1) * (S.consAsc ? -1 : 1); });
     var docs = S.model.Documents.filter(function (c) { return c.PatientId === p.Id; }).sort(function (x, y) { return x.Date < y.Date ? 1 : -1; });
     h += '<div class="seg"><button data-tab="cons" class="' + (S.tab === 'cons' ? 'on' : '') + '">Consultations (' + cons.length + ')</button><button data-tab="docs" class="' + (S.tab === 'docs' ? 'on' : '') + '">Documents (' + docs.length + ')</button></div>';
@@ -835,6 +835,8 @@
     else if (a === 'newdoc') editDoc(null, S.pid, 1);
     else if (a === 'newecho') editDoc(null, S.pid, 2);
     else if (a === 'newprof') editDoc(null, S.pid, 5);
+    else if (a === 'newbilan') editDoc(null, S.pid, 4);
+    else if (a === 'newhosp') editDoc(null, S.pid, 3);
     else if (a === 'sync') { cfg.clientId = ($('#clientId') || {}).value ? $('#clientId').value.trim() : cfg.clientId; saveCfg(); sync(true); }
     else if (a === 'saveclient') { cfg.clientId = val('clientId').trim(); saveCfg(); toast('Identifiant enregistré'); }
     else if (a === 'wipe') { if (confirm('Effacer toutes les données de ce téléphone ?\nLes modifications non synchronisées seront perdues.')) { S.model = C.newModel(); cfg.lastMerged = null; cfg.dirty = false; cfg.lastFile = null; saveCfg(); persistNow(); render(); toast('Données effacées'); } }
