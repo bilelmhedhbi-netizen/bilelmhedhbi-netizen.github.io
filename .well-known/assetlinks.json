@@ -1,0 +1,4 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": { "namespace": "android_app", "package_name": "tn.medicalapp.mobile", "sha256_cert_fingerprints": ["18:79:03:17:76:2A:48:E5:72:F6:8A:A3:56:69:B7:A5:F6:48:E5:35:48:09:74:7F:44:54:75:C9:F4:D0:B0:2F"] }
+}]
