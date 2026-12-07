@@ -7,6 +7,28 @@ public static class Rtf
 {
     private static readonly HashSet<string> SkipGroups = new() { "fonttbl", "colortbl", "stylesheet", "info", "pict", "header", "footer", "listtable", "listoverridetable", "generator" };
 
+    public static bool IsRtf(string? s) => (s ?? "").TrimStart().StartsWith("{\\rtf", StringComparison.Ordinal);
+
+    // Texte simple vers RTF (meme ecriture que l'application mobile web : lisible par le PC)
+    public static string ToRtf(string text)
+    {
+        var lines = (text ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var sb = new StringBuilder("{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0\\fnil Segoe UI;}}\\pard\\plain\\f0\\fs22 ");
+        for (int li = 0; li < lines.Length; li++)
+        {
+            if (li > 0) sb.Append("\\par\r\n");
+            foreach (var ch in lines[li])
+            {
+                if (ch == '\\' || ch == '{' || ch == '}') sb.Append('\\').Append(ch);
+                else if (ch == '\t') sb.Append("\\tab ");
+                else if (ch > 126) sb.Append("\\u").Append(ch > 32767 ? ch - 65536 : (int)ch).Append('?');
+                else sb.Append(ch);
+            }
+        }
+        sb.Append('}');
+        return sb.ToString();
+    }
+
     public static string ToText(string? rtf)
     {
         if (string.IsNullOrEmpty(rtf)) return "";
