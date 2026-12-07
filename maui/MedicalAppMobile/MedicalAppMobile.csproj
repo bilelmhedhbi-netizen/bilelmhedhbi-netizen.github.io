@@ -24,5 +24,11 @@
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.*" />
     <PackageReference Include="Xamarin.GooglePlayServices.Auth" Version="121.*" />
+    <!-- Alignement des bibliotheques AndroidX tirees par Google Play Services (evite les classes en double) -->
+    <PackageReference Include="Xamarin.AndroidX.Fragment.Ktx" Version="1.9.*" />
+    <PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData" Version="2.11.*" />
+    <PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData.Core.Ktx" Version="2.11.*" />
+    <PackageReference Include="Xamarin.AndroidX.Lifecycle.Process" Version="2.11.*" />
+    <PackageReference Include="Xamarin.AndroidX.Collection.Ktx" Version="1.6.*" />
   </ItemGroup>
 </Project>
